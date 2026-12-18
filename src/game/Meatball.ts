@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createGlowTexture, createMeatballTextures } from '../graphics/Textures';
+import { createFlameTexture, createGlowTexture, createMeatballTextures } from '../graphics/Textures';
 import { AbsorbableItem } from './types';
 
 interface StuckEntry {
@@ -64,10 +64,10 @@ export class Meatball {
     const mat = new THREE.MeshStandardMaterial({
       map: textures.map,
       bumpMap: textures.bumpMap,
-      bumpScale: 0.095,
+      bumpScale: 0.13,
       roughnessMap: textures.roughnessMap,
-      roughness: 0.56,
-      metalness: 0.08,
+      roughness: 0.72,
+      metalness: 0.05,
     });
 
     this.coreMesh = new THREE.Mesh(geo, mat);
@@ -75,12 +75,15 @@ export class Meatball {
     this.coreMesh.receiveShadow = true;
     this.rollPivot.add(this.coreMesh);
 
-    // Rocket thruster / space boost flame (wide base at meatball, tapering cleanly to tip along -Y)
-    const coneGeo = new THREE.ConeGeometry(0.68, 2.8, 16, 1, true);
+    const flameTex = createFlameTexture();
+
+    // Rocket thruster / space boost flame with soft feathered top & bottom alpha gradient
+    const coneGeo = new THREE.ConeGeometry(0.66, 3.0, 20, 1, true);
     coneGeo.rotateX(Math.PI);
-    coneGeo.translate(0, -1.4, 0);
+    coneGeo.translate(0, -1.5, 0);
     const coneMat = new THREE.MeshBasicMaterial({
-      color: 0xff6b1a,
+      map: flameTex,
+      color: 0xff8833,
       transparent: true,
       opacity: 0.85,
       side: THREE.DoubleSide,
@@ -89,11 +92,12 @@ export class Meatball {
     });
     this.flameCone = new THREE.Mesh(coneGeo, coneMat);
 
-    const innerGeo = new THREE.ConeGeometry(0.38, 1.9, 12, 1, true);
+    const innerGeo = new THREE.ConeGeometry(0.36, 2.1, 16, 1, true);
     innerGeo.rotateX(Math.PI);
-    innerGeo.translate(0, -0.95, 0);
+    innerGeo.translate(0, -1.05, 0);
     const innerMat = new THREE.MeshBasicMaterial({
-      color: 0xfff3a1,
+      map: flameTex,
+      color: 0xfff5bb,
       transparent: true,
       opacity: 0.92,
       side: THREE.DoubleSide,
@@ -103,14 +107,14 @@ export class Meatball {
     this.flameInner = new THREE.Mesh(innerGeo, innerMat);
 
     const glowSpriteMat = new THREE.SpriteMaterial({
-      map: createGlowTexture('rgba(255,250,210,1)', 'rgba(255,140,20,0.65)', 'rgba(255,40,0,0)'),
+      map: createGlowTexture('rgba(255,250,210,1)', 'rgba(255,140,20,0.68)', 'rgba(255,40,0,0)'),
       transparent: true,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.flameGlow = new THREE.Sprite(glowSpriteMat);
-    this.flameGlow.scale.set(2.8, 2.8, 1);
-    this.flameGlow.position.set(0, -0.7, 0);
+    this.flameGlow.scale.set(3.1, 3.1, 1);
+    this.flameGlow.position.set(0, -0.35, 0);
 
     this.flameGroup.add(this.flameCone, this.flameInner, this.flameGlow);
     this.flameGroup.visible = false;
@@ -222,16 +226,18 @@ export class Meatball {
 
   /**
    * Scales stuck items down cleanly when transitioning coordinate scale from Earth to Solar System
-   * so iconic NYC skyscrapers (Empire State, Statue of Liberty) remain gloriously stuck on the meatball in space!
+   * while preserving both current radius and any pending targetRadius growth!
+   * Iconic NYC skyscrapers (Empire State, Statue of Liberty, bridges) stay stuck on the meatball in space.
    */
-  public rescaleForSpace(newRadius: number): void {
-    const ratio = newRadius / Math.max(0.01, this.radius);
+  public rescaleForSpace(newTargetRadius: number): void {
+    const prevTarget = Math.max(0.01, this.targetRadius);
+    const ratio = newTargetRadius / prevTarget;
     for (const entry of this.stuckEntries) {
       entry.mesh.position.multiplyScalar(ratio);
       entry.mesh.scale.multiplyScalar(ratio);
     }
-    this.radius = newRadius;
-    this.targetRadius = newRadius;
+    this.radius = this.radius * ratio;
+    this.targetRadius = newTargetRadius;
     this.syncScale();
   }
 

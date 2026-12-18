@@ -111,6 +111,8 @@ export class HudController {
 
   public updateHud(state: HudState): void {
     this.sizeValue.textContent = state.displayDiameter;
+    const len = state.displayDiameter.length;
+    this.sizeValue.style.fontSize = len > 8 ? '11.5px' : len > 6 ? '13px' : '15.5px';
     const pct = Math.max(0, Math.min(1, state.progress));
     const pctNum = Math.round(pct * 100);
 

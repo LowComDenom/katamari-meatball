@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SoundEngine } from '../audio/SoundEngine';
+import { createEarthSkyDome, createSpaceSkyDome, EarthSkyDome, SpaceSkyDome } from '../graphics/Skyboxes';
 import { EffectsManager } from './Effects';
 import { Meatball } from './Meatball';
 import { AbsorbableItem, GamePhase, PlanetStatus } from './types';
@@ -8,10 +9,41 @@ import { buildSpaceWorld, SpaceWorldResult } from '../world/SpaceWorld';
 import { HudController } from '../ui/HudController';
 
 const PARK_START_RADIUS = 3.6;
-const PARK_TARGET_RADIUS = 11.5; // Finish Central Park
+const PARK_TARGET_RADIUS = 11.5; // Finish Central Park -> New York City
 const NYC_TARGET_RADIUS = 26.5;  // Finish New York City -> Blast Off Ready!
+const EARTH_MAX_RADIUS = 54.0;   // Allow eating all of Manhattan & carrying bonus size into Space!
 const SPACE_START_RADIUS = 5.8;
+const SPACE_MAX_RADIUS = 58.0;
+const SPACE_DIAMETER_EXP = 5.2;
 const TOTAL_MAJOR_PLANETS = 8;   // Must absorb ALL 8 major planets to blow up the Sun!
+
+function earthDiameterKm(earthRadius: number): number {
+  return (Math.pow(earthRadius / PARK_START_RADIUS, 2.55) * 38) / 1000;
+}
+
+const EARTH_NYC_EXIT_KM = earthDiameterKm(NYC_TARGET_RADIUS);
+
+function spaceDiameterKm(spaceRadius: number): number {
+  return Math.pow(spaceRadius / SPACE_START_RADIUS, SPACE_DIAMETER_EXP) * EARTH_NYC_EXIT_KM;
+}
+
+/**
+ * Maps any Earth meatball radius >= NYC_TARGET_RADIUS continuously into Solar System radius space
+ * so displayed diameter and earned bonus growth carry over 1:1 with zero jump or reset.
+ */
+function earthRadiusToSpaceRadius(earthRadius: number): number {
+  const km = Math.max(EARTH_NYC_EXIT_KM, earthDiameterKm(earthRadius));
+  const raw = SPACE_START_RADIUS * Math.pow(km / EARTH_NYC_EXIT_KM, 1 / SPACE_DIAMETER_EXP);
+  return Math.min(SPACE_MAX_RADIUS * 0.25, raw);
+}
+
+function formatKm(km: number): string {
+  if (km < 10) return `${km.toFixed(2)} km`;
+  if (km < 100) return `${km.toFixed(1)} km`;
+  if (km < 1000) return `${Math.round(km)} km`;
+  if (km < 1_000_000) return `${(km / 1000).toFixed(1)}k km`;
+  return `${(km / 1_000_000).toFixed(2)}M km`;
+}
 
 const MAJOR_PLANET_META: Array<{ name: string; shortName: string; color: string }> = [
   { name: 'Mercury', shortName: 'Mercury', color: '#a8a29e' },
@@ -40,11 +72,13 @@ export class GameEngine {
   private earthWorld!: EarthWorldResult;
   private spaceWorld!: SpaceWorldResult;
 
-  // Lighting
+  // Lighting & Stylized Skyboxes
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly dirLight: THREE.DirectionalLight;
   private readonly spaceAmbient: THREE.AmbientLight;
   private readonly spaceFillLight: THREE.DirectionalLight;
+  private readonly earthSky: EarthSkyDome;
+  private readonly spaceSky: SpaceSkyDome;
 
   // State
   private phase: GamePhase = GamePhase.TITLE;
@@ -53,6 +87,7 @@ export class GameEngine {
   private phaseTimer = 0;
   private absorbedCount = 0;
   private planetsAbsorbed = 0;
+  private carriedOverKm = 0;
   private combo = 0;
   private maxCombo = 0;
   private comboDecayTimer = 0;
@@ -68,6 +103,7 @@ export class GameEngine {
   private shakeIntensity = 0;
   private currentCameraPos = new THREE.Vector3(0, 26, 48);
   private currentCameraLook = new THREE.Vector3(0, 6, 0);
+  private waterSplashTimer = 0;
 
   // Dash / Boost
   private dashCooldown = 0;
@@ -104,10 +140,10 @@ export class GameEngine {
     this.renderer.toneMappingExposure = 1.08;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x7cc4f5);
-    this.scene.fog = new THREE.FogExp2(0xa5d8f8, 0.00145);
+    this.scene.background = new THREE.Color(0xcde2f2);
+    this.scene.fog = new THREE.FogExp2(0xd6e6f2, 0.00135);
 
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.5, 4500);
+    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.5, 4800);
 
     // Golden-hour sunlit Manhattan lights
     this.hemiLight = new THREE.HemisphereLight(0xdff4ff, 0x4b6b43, 0.95);
@@ -126,6 +162,14 @@ export class GameEngine {
     this.dirLight.shadow.camera.bottom = -d;
     this.dirLight.shadow.bias = -0.0005;
     this.scene.add(this.dirLight);
+    this.scene.add(this.dirLight.target);
+
+    // Matching stylized procedural skyboxes for Earth and Space
+    this.earthSky = createEarthSkyDome(new THREE.Vector3(130, 210, 95));
+    this.scene.add(this.earthSky.mesh);
+    this.spaceSky = createSpaceSkyDome();
+    this.spaceSky.mesh.visible = false;
+    this.scene.add(this.spaceSky.mesh);
 
     this.spaceAmbient = new THREE.AmbientLight(0x9bb8e8, 0.85);
     this.spaceAmbient.visible = false;
@@ -184,8 +228,12 @@ export class GameEngine {
     this.earthWorld.group.visible = true;
     this.spaceWorld.group.visible = false;
     this.setEarthAtmosphere(1);
+    this.dirLight.target.position.set(0, 0, 0);
+    this.dirLight.position.set(130, 210, 95);
+    this.dirLight.target.updateMatrixWorld();
 
     // Showcase the iconic meme visual: giant glistening meatball sitting right in Central Park!
+    this.earthSky.setSkylineStrength(1.0);
     this.meatball.reset(11.5);
     this.meatball.root.position.set(0, 11.5, 4);
     this.hud.showTitle();
@@ -193,13 +241,16 @@ export class GameEngine {
 
   public startGame(): void {
     this.sound.init();
+    this.sound.setEnergy(1.0);
     this.sound.setMusicMode('earth');
     this.sound.playPhaseUp();
+    this.earthSky.setSkylineStrength(1.0);
 
     this.effects.clear();
     this.runElapsed = 0;
     this.absorbedCount = 0;
     this.planetsAbsorbed = 0;
+    this.carriedOverKm = 0;
     this.combo = 0;
     this.maxCombo = 0;
     this.comboDecayTimer = 0;
@@ -267,7 +318,12 @@ export class GameEngine {
     this.spaceWorld.group.visible = true;
     this.setSpaceAtmosphere();
 
-    this.meatball.rescaleForSpace(SPACE_START_RADIUS);
+    const carriedEarthR = Math.max(NYC_TARGET_RADIUS, this.meatball.targetRadius);
+    const carriedKm = earthDiameterKm(carriedEarthR);
+    const carriedSpaceR = earthRadiusToSpaceRadius(carriedEarthR);
+    this.carriedOverKm = carriedKm;
+
+    this.meatball.rescaleForSpace(carriedSpaceR);
     this.meatball.root.position.set(0, 0, 268);
     this.meatball.velocity.set(0, 0, -6);
     this.meatball.setThruster(false, new THREE.Vector3(0, -1, 0));
@@ -283,8 +339,8 @@ export class GameEngine {
     this.hud.setFlash(0.65, '#bae6fd');
     this.hud.showBanner(
       'PHASE 4: ABSORB ALL 8 MAJOR PLANETS!',
-      'Eat meteorites & moons to grow, then devour all 8 planets to unlock the Sun!',
-      4400
+      `Carried over your ${formatKm(carriedKm)} meatball! Devour all 8 planets to unlock the Sun!`,
+      5200
     );
   }
 
@@ -305,9 +361,9 @@ export class GameEngine {
   }
 
   private setEarthAtmosphere(dayAmount: number): void {
-    const skyDay = new THREE.Color(0x7cc4f5);
-    const skyStrat = new THREE.Color(0x162447);
-    const skySpace = new THREE.Color(0x03050c);
+    const skyDay = new THREE.Color(0xd6e6f2);
+    const skyStrat = new THREE.Color(0x1f3664);
+    const skySpace = new THREE.Color(0x050817);
 
     const bg = new THREE.Color();
     if (dayAmount > 0.5) {
@@ -318,22 +374,28 @@ export class GameEngine {
     this.scene.background = bg;
 
     if (dayAmount > 0.05) {
-      this.scene.fog = new THREE.FogExp2(bg.getHex(), 0.00145 * dayAmount);
+      this.scene.fog = new THREE.FogExp2(bg.getHex(), 0.00135 * dayAmount);
     } else {
       this.scene.fog = null;
     }
 
+    this.earthSky.mesh.visible = true;
+    this.earthSky.setDayAmount(dayAmount);
+    this.spaceSky.mesh.visible = false;
+
     this.hemiLight.visible = true;
-    this.hemiLight.intensity = 0.95 * Math.max(0.25, dayAmount);
+    this.hemiLight.intensity = 0.95 * Math.max(0.55, dayAmount);
     this.dirLight.visible = true;
-    this.dirLight.intensity = 1.85 * Math.max(0.3, dayAmount);
+    this.dirLight.intensity = 1.85 * Math.max(0.65, dayAmount);
     this.spaceAmbient.visible = false;
     this.spaceFillLight.visible = false;
   }
 
   private setSpaceAtmosphere(): void {
-    this.scene.background = new THREE.Color(0x03050d);
+    this.scene.background = new THREE.Color(0x050817);
     this.scene.fog = null;
+    this.earthSky.mesh.visible = false;
+    this.spaceSky.mesh.visible = true;
     this.hemiLight.visible = false;
     this.dirLight.visible = false;
     this.spaceAmbient.visible = true;
@@ -441,6 +503,15 @@ export class GameEngine {
     this.elapsedTotal += dt;
 
     this.update(dt);
+    // Keep active sky dome centered on camera so the horizon stays infinitely distant
+    if (this.earthSky.mesh.visible) {
+      this.earthSky.mesh.position.copy(this.camera.position);
+      this.earthSky.update(this.elapsedTotal);
+    }
+    if (this.spaceSky.mesh.visible) {
+      this.spaceSky.mesh.position.copy(this.camera.position);
+      this.spaceSky.update(this.elapsedTotal);
+    }
     this.renderer.render(this.scene, this.camera);
   };
 
@@ -516,12 +587,13 @@ export class GameEngine {
   }
 
   private updateTitle(dt: number): void {
-    const angle = this.elapsedTotal * 0.2;
-    const r = 68;
-    // Frame the giant glistening meatball prominently in the upper-center above the lower title card
-    this.camera.position.set(Math.sin(angle) * r, 40, Math.cos(angle) * r + 14);
-    this.camera.lookAt(0, 0, -4);
+    const angle = this.elapsedTotal * 0.18;
+    const r = 74;
+    // Frame the meatball above the title card with the golden-hour skybox & Level 1 skyline visible behind it
+    this.camera.position.set(Math.sin(angle) * r, 24, Math.cos(angle) * r + 14);
+    this.camera.lookAt(0, 8, -4);
     this.meatball.rollPivot.rotation.y += dt * 0.12;
+    this.earthWorld.update(dt, this.elapsedTotal);
     this.updateEarthPatrols(dt);
   }
 
@@ -555,8 +627,8 @@ export class GameEngine {
         item.mesh.position.y = Math.abs(Math.sin(p.bobPhase)) * 0.28;
 
         // Keep park crowds inside park bounds & out of Central Park Lake, and NYC crowds on Manhattan
-        const limitX = item.zone === 'park' ? 52 : 165;
-        const limitZ = item.zone === 'park' ? 104 : 230;
+        const limitX = item.zone === 'park' ? 52 : item.mesh.position.z > 216 ? 105 : 165;
+        const limitZ = item.zone === 'park' ? 104 : 242;
         if (Math.abs(item.mesh.position.x) > limitX) {
           p.vx *= -1;
           item.mesh.position.x = Math.sign(item.mesh.position.x) * limitX;
@@ -583,16 +655,27 @@ export class GameEngine {
 
       if (!item.patrol) continue;
       const p = item.patrol;
+      if (p.isBoat) {
+        p.bobPhase = (p.bobPhase ?? 0) + dt * 2.4;
+        item.mesh.position.y = -0.05 + Math.sin(p.bobPhase) * 0.18;
+        item.mesh.rotation.z = Math.sin(p.bobPhase * 0.85) * 0.04;
+      }
       if (p.axis === 'x') {
         item.mesh.position.x += p.dir * p.speed * dt;
         if (item.mesh.position.x > p.max) {
           item.mesh.position.x = p.max;
           p.dir = -1;
           item.mesh.rotation.y = -Math.PI / 2;
+          if (p.laneCenter !== undefined && p.laneOffset !== undefined) {
+            item.mesh.position.z = p.laneCenter - p.dir * p.laneOffset;
+          }
         } else if (item.mesh.position.x < p.min) {
           item.mesh.position.x = p.min;
           p.dir = 1;
           item.mesh.rotation.y = Math.PI / 2;
+          if (p.laneCenter !== undefined && p.laneOffset !== undefined) {
+            item.mesh.position.z = p.laneCenter - p.dir * p.laneOffset;
+          }
         }
       } else {
         item.mesh.position.z += p.dir * p.speed * dt;
@@ -600,16 +683,23 @@ export class GameEngine {
           item.mesh.position.z = p.max;
           p.dir = -1;
           item.mesh.rotation.y = Math.PI;
+          if (p.laneCenter !== undefined && p.laneOffset !== undefined) {
+            item.mesh.position.x = p.laneCenter + p.dir * p.laneOffset;
+          }
         } else if (item.mesh.position.z < p.min) {
           item.mesh.position.z = p.min;
           p.dir = 1;
           item.mesh.rotation.y = 0;
+          if (p.laneCenter !== undefined && p.laneOffset !== undefined) {
+            item.mesh.position.x = p.laneCenter + p.dir * p.laneOffset;
+          }
         }
       }
     }
   }
 
   private updateEarthGameplay(dt: number): void {
+    this.earthWorld.update(dt, this.elapsedTotal);
     this.updateEarthPatrols(dt);
 
     // Camera orbit via Q/E
@@ -680,12 +770,46 @@ export class GameEngine {
     // Physical rolling quaternion update
     this.meatball.rollByGroundDelta(dx, dz);
 
+    // Water splash particles when rolling through Hudson River, East River, or Upper Bay!
+    if (this.waterSplashTimer > 0) this.waterSplashTimer -= dt;
+    if (
+      horizSpd > 6 &&
+      this.waterSplashTimer <= 0 &&
+      this.earthWorld.isOverWater(this.meatball.root.position.x, this.meatball.root.position.z)
+    ) {
+      this.waterSplashTimer = 0.14;
+      this.effects.spawnBurst(
+        new THREE.Vector3(this.meatball.root.position.x, 0.6, this.meatball.root.position.z),
+        0xbae6fd,
+        8,
+        Math.max(12, this.meatball.radius * 1.4),
+        Math.max(1.2, this.meatball.radius * 0.28),
+        0.55,
+        24
+      );
+    }
+
+    // Keep sunlight shadow frustum centered near the meatball across all of Manhattan & Harbor
+    const mx = this.meatball.root.position.x;
+    const mz = this.meatball.root.position.z;
+    this.dirLight.target.position.set(mx, 0, mz);
+    this.dirLight.position.set(mx + 130, 210, mz + 95);
+    this.dirLight.target.updateMatrixWorld();
+
+    // Gently soften fog as the meatball grows huge while keeping the horizon blended smoothly into the sky
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      const t = Math.max(0, Math.min(1, (this.meatball.radius - PARK_TARGET_RADIUS) / (EARTH_MAX_RADIUS - PARK_TARGET_RADIUS)));
+      this.scene.fog.density = 0.00145 - t * 0.00038;
+    }
+
     // Check collisions & absorptions in Earth World
     this.handleEarthCollisions(dt);
 
     // Check phase transitions
     if (this.phase === GamePhase.CENTRAL_PARK && this.meatball.targetRadius >= PARK_TARGET_RADIUS) {
       this.phase = GamePhase.NEW_YORK;
+      this.sound.setEnergy(1.15);
+      this.earthSky.setSkylineStrength(0.62);
       this.sound.playPhaseUp();
       this.shakeIntensity = 0.75;
       this.effects.spawnShockwave(
@@ -730,12 +854,21 @@ export class GameEngine {
 
     this.applyCameraWithShake();
 
-    // Guide player smoothly toward nearest epic landmark if in Phase 2
+    // Guide player smoothly toward nearest epic landmark (or nearest absorbable NYC building) in Phase 2
     if (this.phase === GamePhase.NEW_YORK) {
-      const target = this.findNearestAbsorbable(this.earthWorld.items, true);
+      const target =
+        this.findNearestAbsorbable(this.earthWorld.items, true) ??
+        this.earthWorld.items
+          .filter((it) => !it.absorbed && it.zone === 'nyc' && it.itemRadius >= 3.5 && this.meatball.radius >= it.requiredRadius)
+          .sort(
+            (a, b) =>
+              a.mesh.position.distanceToSquared(this.meatball.root.position) -
+              b.mesh.position.distanceToSquared(this.meatball.root.position)
+          )[0] ??
+        null;
       if (target) {
         const pos = target.mesh.position.clone().add(new THREE.Vector3(0, target.itemRadius * 1.3, 0));
-        this.hud.updateTargetMarker(pos, target.name, this.camera);
+        this.hud.updateTargetMarker(pos, target.epic ? `★ ${target.name}` : target.name, this.camera);
       } else {
         this.hud.updateTargetMarker(null, '', this.camera);
       }
@@ -765,7 +898,7 @@ export class GameEngine {
 
       // Can absorb!
       if (mr >= item.requiredRadius) {
-        this.absorbItem(item, 33.5, false);
+        this.absorbItem(item, EARTH_MAX_RADIUS, false);
       } else {
         // Elastic bounce off larger buildings
         const dist = Math.max(0.01, Math.sqrt(distSq));
@@ -1066,7 +1199,7 @@ export class GameEngine {
       if (dist > touchDist) continue;
 
       if (mr >= item.requiredRadius) {
-        this.absorbItem(item, 56, true);
+        this.absorbItem(item, SPACE_MAX_RADIUS, true);
       } else {
         const normal = mPos.clone().sub(item.mesh.position).normalize();
         if (normal.lengthSq() < 0.001) normal.set(0, 0, 1);
@@ -1294,7 +1427,7 @@ export class GameEngine {
     return best;
   }
 
-  private formatDisplayDiameter(): string {
+  private getCurrentDiameterKm(): number {
     const r = this.meatball.radius;
     if (
       this.phase === GamePhase.CENTRAL_PARK ||
@@ -1302,18 +1435,17 @@ export class GameEngine {
       this.phase === GamePhase.BLAST_OFF_READY ||
       this.phase === GamePhase.BLAST_OFF
     ) {
-      // Scale cleanly so at Central Park finish (r=11) it's ~850m ("less than a kilometer wide, slightly wider than Central Park"!)
-      // and by end of NYC (r=26.5) it's ~4.5 km wide!
-      const meters = Math.round(Math.pow(r / PARK_START_RADIUS, 2.55) * 38);
-      if (meters < 1000) return `${meters} m`;
-      return `${(meters / 1000).toFixed(2)} km`;
-    } else {
-      // Space mode: from 5 km -> thousands of km -> Jupiter/Sun killer!
-      const km = Math.round(Math.pow(r / SPACE_START_RADIUS, 5.2) * 14);
-      if (km < 1000) return `${km} km`;
-      if (km < 1_000_000) return `${(km / 1000).toFixed(1)}k km`;
-      return `${(km / 1_000_000).toFixed(2)}M km`;
+      return earthDiameterKm(r);
     }
+    return spaceDiameterKm(r);
+  }
+
+  private formatDisplayDiameter(): string {
+    const km = this.getCurrentDiameterKm();
+    if (km < 1) {
+      return `${Math.round(km * 1000)} m`;
+    }
+    return formatKm(km);
   }
 
   private pushHudState(): void {
@@ -1338,10 +1470,10 @@ export class GameEngine {
       case GamePhase.BLAST_OFF_READY:
         phaseBadge = 'PHASE 3 / 5';
         phaseTitle = 'BLAST OFF INTO SPACE!';
-        phaseObjective = 'Critical mass reached! Ignite rockets with SPACE';
+        phaseObjective = 'Keep devouring NYC to carry extra size — or press SPACE!';
         progress = 1;
         blastOffReady = true;
-        controlsHint = 'PRESS SPACE OR CLICK BUTTON TO BLAST OFF!';
+        controlsHint = 'PRESS SPACE OR CLICK BUTTON TO BLAST OFF! (Extra NYC size carries over!)';
         break;
       case GamePhase.BLAST_OFF:
         phaseBadge = 'PHASE 3 / 5';
@@ -1403,7 +1535,11 @@ export class GameEngine {
         phase: this.phase,
         radius: Number(this.meatball.radius.toFixed(2)),
         targetRadius: Number(this.meatball.targetRadius.toFixed(2)),
+        diameterKm: Number(this.getCurrentDiameterKm().toFixed(3)),
+        displayDiameter: this.formatDisplayDiameter(),
+        carriedOverKm: Number(this.carriedOverKm.toFixed(3)),
         absorbedCount: this.absorbedCount,
+        planetsAbsorbed: this.planetsAbsorbed,
         position: {
           x: Number(this.meatball.root.position.x.toFixed(1)),
           y: Number(this.meatball.root.position.y.toFixed(1)),
@@ -1418,15 +1554,17 @@ export class GameEngine {
         if (target === 'park') {
           this.restartGame();
         } else if (target === 'nyc') {
-          this.meatball.targetRadius = 15.5;
-          this.meatball.radius = 15.5;
-          this.meatball.root.position.set(0, 15.5, 118);
+          const nextR = Math.max(this.meatball.targetRadius, 15.5);
+          this.meatball.targetRadius = nextR;
+          this.meatball.radius = nextR;
+          this.meatball.root.position.set(0, nextR, 126);
           this.phase = GamePhase.NEW_YORK;
           this.hud.showBanner('PHASE 2: ABSORB NEW YORK CITY!', 'Devour Manhattan skyscrapers!');
         } else if (target === 'blastoff_ready') {
-          this.meatball.targetRadius = NYC_TARGET_RADIUS + 1;
-          this.meatball.radius = NYC_TARGET_RADIUS + 1;
-          this.meatball.root.position.set(0, NYC_TARGET_RADIUS + 1, 120);
+          const nextR = Math.max(this.meatball.targetRadius, NYC_TARGET_RADIUS + 1);
+          this.meatball.targetRadius = nextR;
+          this.meatball.radius = nextR;
+          this.meatball.root.position.set(0, nextR, 126);
           this.phase = GamePhase.BLAST_OFF_READY;
         } else if (target === 'space') {
           this.enterSpacePhase();

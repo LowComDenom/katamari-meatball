@@ -3,6 +3,7 @@ import {
   createGlowTexture,
   createPlanetTexture,
   createSaturnRingTexture,
+  createSolarPanelTexture,
   PlanetStyle,
 } from '../graphics/Textures';
 import { AbsorbableItem } from '../game/types';
@@ -141,7 +142,7 @@ export function buildSpaceWorld(): SpaceWorldResult {
   coronaSprites.push(corona1, corona2);
   sunGroup.add(corona1, corona2);
 
-  // Swirling solar flare ring
+  // Swirling solar flare ring + arching magnetic solar prominence loops
   const flareRing = new THREE.Mesh(
     new THREE.TorusGeometry(sunRadius * 1.18, 2.6, 12, 64),
     new THREE.MeshBasicMaterial({
@@ -153,6 +154,20 @@ export function buildSpaceWorld(): SpaceWorldResult {
     })
   );
   flareRing.rotation.x = Math.PI / 2.4;
+  const promMat = new THREE.MeshBasicMaterial({
+    color: 0xff7b1f,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(14, 1.5, 8, 24, Math.PI), promMat);
+    loop.position.set(Math.cos(a) * (sunRadius - 2), Math.sin(a * 2) * 14, Math.sin(a) * (sunRadius - 2));
+    loop.rotation.y = -a + Math.PI / 2;
+    sunGroup.add(loop);
+  }
   sunGroup.add(flareRing);
 
   const sunLight = new THREE.PointLight(0xfff1d6, 3.2, 2200, 0.35);
@@ -277,6 +292,20 @@ export function buildSpaceWorld(): SpaceWorldResult {
       );
       tail.rotation.x = Math.PI / 2;
       tail.position.z = -r * 3.4;
+      const dustTail = new THREE.Mesh(
+        new THREE.ConeGeometry(r * 0.85, r * 5.2, 8, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.25,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      dustTail.rotation.x = Math.PI / 2 + 0.14;
+      dustTail.rotation.z = 0.22;
+      dustTail.position.set(r * 0.55, r * 0.2, -r * 2.8);
       const halo = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: cometGlowTex,
@@ -286,7 +315,7 @@ export function buildSpaceWorld(): SpaceWorldResult {
         })
       );
       halo.scale.setScalar(r * 4.2);
-      g.add(core, tail, halo);
+      g.add(core, tail, dustTail, halo);
       obj = g;
     } else {
       const mat = i % 4 === 0 ? ironMat : i % 2 === 0 ? rockMat1 : rockMat2;
@@ -319,20 +348,36 @@ export function buildSpaceWorld(): SpaceWorldResult {
     });
   }
 
-  // 3C. Space Satellites / ISS orbiting near Earth spawn
+  // 3C. Detailed Space Satellites / ISS orbiting near Earth spawn
+  const solarTex = createSolarPanelTexture();
+  const foilMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.28 });
+  const hullMetalMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.72, roughness: 0.25 });
+  const panelMat = new THREE.MeshStandardMaterial({ map: solarTex, metalness: 0.52, roughness: 0.2 });
+  const navRedMat = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
   for (let i = 0; i < 8; i++) {
     const sat = new THREE.Group();
+    const isISS = i === 0;
     const hull = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.9, 0.9, 3.6, 8),
-      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7, roughness: 0.25 })
+      new THREE.CylinderGeometry(isISS ? 1.05 : 0.9, isISS ? 1.05 : 0.9, isISS ? 5.6 : 3.4, 10),
+      isISS ? hullMetalMat : foilMat
     );
     hull.rotation.z = Math.PI / 2;
-    const panelMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.5, roughness: 0.2 });
-    const p1 = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.15, 7.5), panelMat);
-    p1.position.x = -1.3;
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(isISS ? 10.5 : 5.4, 0.22, 0.22), hullMetalMat);
+    const p1 = new THREE.Mesh(new THREE.BoxGeometry(isISS ? 2.2 : 1.7, 0.14, isISS ? 9.4 : 7.5), panelMat);
+    p1.position.x = isISS ? -3.4 : -1.8;
     const p2 = p1.clone();
-    p2.position.x = 1.3;
-    sat.add(hull, p1, p2);
+    p2.position.x = isISS ? 3.4 : 1.8;
+    const dish = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.55, 12, 1, true), hullMetalMat);
+    dish.rotation.x = Math.PI / 2;
+    dish.position.set(0, 0.95, 1.05);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), navRedMat);
+    beacon.position.set(0, 1.25, 0);
+    sat.add(hull, truss, p1, p2, dish, beacon);
+    if (isISS) {
+      const mod = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 4.2, 8), hullMetalMat);
+      mod.rotation.x = Math.PI / 2;
+      sat.add(mod);
+    }
 
     const ang = Math.PI * 0.5 + (i - 3.5) * 0.18;
     const dist = 212 + (i % 3) * 14;

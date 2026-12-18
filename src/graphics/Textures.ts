@@ -40,6 +40,39 @@ function fbm(x: number, y: number, octaves = 4, seed = 1): number {
   return val;
 }
 
+function valueNoisePeriodic(x: number, y: number, periodX: number, periodY: number, seed = 1): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const mod = (n: number, m: number) => ((n % m) + m) % m;
+  const x0 = mod(xi, periodX);
+  const x1 = mod(xi + 1, periodX);
+  const y0 = mod(yi, periodY);
+  const y1 = mod(yi + 1, periodY);
+  const a = hash2(x0, y0, seed);
+  const b = hash2(x1, y0, seed);
+  const c = hash2(x0, y1, seed);
+  const d = hash2(x1, y1, seed);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+
+function fbmPeriodic(u: number, v: number, basePeriod: number, octaves = 4, seed = 1): number {
+  let val = 0;
+  let amp = 0.5;
+  let period = basePeriod;
+  let norm = 0;
+  for (let i = 0; i < octaves; i++) {
+    val += amp * valueNoisePeriodic(u * period, v * period, period, period, seed + i * 19);
+    norm += amp;
+    period *= 2;
+    amp *= 0.5;
+  }
+  return val / norm;
+}
+
 export interface MeatballTextures {
   map: THREE.CanvasTexture;
   bumpMap: THREE.CanvasTexture;
@@ -47,7 +80,7 @@ export interface MeatballTextures {
 }
 
 /**
- * Rich, craggy, glossy reddish-brown meatball texture inspired by the meme image.
+ * Rich, craggy, seamlessly tileable reddish-brown meatball texture inspired by the meme image.
  */
 export function createMeatballTextures(): MeatballTextures {
   const size = 512;
@@ -61,26 +94,26 @@ export function createMeatballTextures(): MeatballTextures {
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      // Tile-friendly coordinates via periodic wrap blend
+      // Strictly periodic fBM eliminates every UV wrap seam across the sphere!
       const u = x / size;
       const v = y / size;
-      const n1 = fbm(u * 14, v * 14, 5, 7);
-      const n2 = fbm(u * 32, v * 32, 3, 23);
-      const crumb = Math.pow(n1 * 0.65 + n2 * 0.35, 1.15);
+      const n1 = fbmPeriodic(u, v, 8, 5, 7);
+      const n2 = fbmPeriodic(u, v, 24, 3, 23);
+      const crumb = Math.pow(n1 * 0.62 + n2 * 0.38, 1.18);
 
-      // Rich seared meat + tangy marinara glaze palette
+      // Rich seared meat + tangy marinara glaze palette matching the meme photo
       const isHighlight = n2 > 0.64 ? (n2 - 0.64) * 1.4 : 0;
-      const isHerb = n2 > 0.81 && n1 < 0.45;
-      const isSear = crumb < 0.32 ? (0.32 - crumb) * 1.6 : 0;
+      const isHerb = n2 > 0.80 && n1 < 0.44;
+      const isSear = crumb < 0.38 ? (0.38 - crumb) * 1.9 : 0;
 
-      let r = 165 + crumb * 78 - isSear * 75 + isHighlight * 35;
-      let g = 46 + crumb * 38 - isSear * 30 + isHighlight * 14;
-      let b = 22 + crumb * 18 - isSear * 14 + isHighlight * 8;
+      let r = 172 + crumb * 78 - isSear * 92 + isHighlight * 30;
+      let g = 52 + crumb * 42 - isSear * 38 + isHighlight * 16;
+      let b = 24 + crumb * 20 - isSear * 18 + isHighlight * 8;
 
       // Occasional tiny parmesan/herb flecks for unmistakable meatball charm
       if (isHerb) {
         r = 68;
-        g = 94;
+        g = 96;
         b = 42;
       }
 
@@ -96,8 +129,8 @@ export function createMeatballTextures(): MeatballTextures {
       bImg.data[idx + 2] = bumpVal;
       bImg.data[idx + 3] = 255;
 
-      // Glossy marinara highlights vs rougher seared meat crevices
-      const roughVal = Math.max(45, Math.min(240, Math.floor(195 - crumb * 110)));
+      // Natural textured meatball sheen (craggy matte crevices, soft savory glints)
+      const roughVal = Math.max(115, Math.min(248, Math.floor(235 - crumb * 105)));
       rImg.data[idx] = roughVal;
       rImg.data[idx + 1] = roughVal;
       rImg.data[idx + 2] = roughVal;
@@ -209,50 +242,184 @@ export function createGlowTexture(innerColor = 'rgba(255,255,255,1)', midColor =
 }
 
 export function createGroundTexture(): THREE.CanvasTexture {
-  const [c, ctx] = makeCanvas(1024, 1024);
+  const [c, ctx] = makeCanvas(512, 512);
 
-  // Asphalt NYC city base
-  ctx.fillStyle = '#3b4048';
-  ctx.fillRect(0, 0, 1024, 1024);
+  // Clean NYC concrete/sidewalk block base (actual paved avenues & crosswalks are placed cleanly on top)
+  ctx.fillStyle = '#9aa1aa';
+  ctx.fillRect(0, 0, 512, 512);
 
-  // Manhattan Avenue & Street Grid lines
-  ctx.strokeStyle = '#4e5560';
-  ctx.lineWidth = 5;
-  for (let i = 0; i <= 1024; i += 32) {
+  // Subtle concrete tile variation and paving slabs
+  for (let i = 0; i < 600; i++) {
+    const x = hash2(i, 1, 9) * 512;
+    const y = hash2(i, 2, 13) * 512;
+    const s = 12 + hash2(i, 3, 17) * 28;
+    ctx.fillStyle = hash2(i, 4, 21) > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(40,46,56,0.07)';
+    ctx.fillRect(x, y, s, s);
+  }
+
+  ctx.strokeStyle = 'rgba(70, 76, 86, 0.22)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i <= 512; i += 32) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
-    ctx.lineTo(i, 1024);
+    ctx.lineTo(i, 512);
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(0, i);
-    ctx.lineTo(1024, i);
+    ctx.lineTo(512, i);
     ctx.stroke();
-  }
-
-  // Yellow dashed road centerlines
-  ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([6, 8]);
-  for (let i = 16; i < 1024; i += 64) {
-    ctx.beginPath();
-    ctx.moveTo(i, 0);
-    ctx.lineTo(i, 1024);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-
-  // Sidewalk blocks subtle tint
-  ctx.fillStyle = 'rgba(180, 185, 192, 0.14)';
-  for (let x = 4; x < 1024; x += 32) {
-    for (let y = 4; y < 1024; y += 32) {
-      ctx.fillRect(x, y, 24, 24);
-    }
   }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
+  tex.repeat.set(0.035, 0.035);
+  return tex;
+}
+
+export function createPlazaTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#d3cbbd';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 16) {
+    for (let x = 0; x < 256; x += 16) {
+      const shade = Math.floor((hash2(x, y, 5) - 0.5) * 18);
+      ctx.fillStyle = `rgb(${210 + shade}, ${202 + shade}, ${188 + shade})`;
+      ctx.fillRect(x + 1, y + 1, 14, 14);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
+export function createWaterTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#1e6396';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 420; i++) {
+    const x = hash2(i, 1, 41) * 256;
+    const y = hash2(i, 2, 43) * 256;
+    const w = 10 + hash2(i, 3, 47) * 26;
+    const bright = hash2(i, 4, 53) > 0.45;
+    ctx.fillStyle = bright ? 'rgba(120, 205, 255, 0.14)' : 'rgba(10, 45, 78, 0.18)';
+    ctx.fillRect(x, y, w, 3);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(24, 24);
+  return tex;
+}
+
+export function createBillboardTexture(variant: number): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 160);
+  const palettes = [
+    { bg1: '#ff006e', bg2: '#3a0ca3', accent: '#ffbe0b', line1: 'TIMES SQ', line2: 'NYC 24/7' },
+    { bg1: '#00b4d8', bg2: '#03045e', accent: '#90e0ef', line1: 'BROADWAY', line2: 'LIVE TONIGHT' },
+    { bg1: '#f77f00', bg2: '#9e2a2b', accent: '#fff3b0', line1: 'HOT PIZZA', line2: '$1 SLICE!' },
+    { bg1: '#7209b7', bg2: '#f72585', accent: '#4cc9f0', line1: 'MEATBALL', line2: 'WORLD TOUR' },
+  ];
+  const p = palettes[variant % palettes.length];
+  const grad = ctx.createLinearGradient(0, 0, 256, 160);
+  grad.addColorStop(0, p.bg1);
+  grad.addColorStop(1, p.bg2);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 160);
+
+  // Diagonal neon stripes
+  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  ctx.beginPath();
+  ctx.moveTo(0, 120);
+  ctx.lineTo(140, 0);
+  ctx.lineTo(185, 0);
+  ctx.lineTo(35, 160);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp border frame
+  ctx.strokeStyle = p.accent;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 152);
+
+  // Bold sign text
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 42px sans-serif';
+  ctx.fillText(p.line1, 128, 62);
+  ctx.fillStyle = p.accent;
+  ctx.font = 'bold 28px sans-serif';
+  ctx.fillText(p.line2, 128, 112);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createWaterfrontSignTexture(label = 'BROOKLYN', color = '#ff1e38', stroke = '#ff6b6b'): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(512, 128);
+  ctx.clearRect(0, 0, 512, 128);
+  ctx.font = 'bold 74px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = stroke;
+  ctx.strokeText(label, 256, 66);
+  ctx.fillStyle = color;
+  ctx.fillText(label, 256, 66);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createFlameTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(128, 256);
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  // Smooth alpha fade at BOTH top rim (near meatball) and tip — eliminates hard horizontal cut!
+  grad.addColorStop(0.0, 'rgba(255, 255, 220, 0.0)');
+  grad.addColorStop(0.18, 'rgba(255, 235, 160, 0.95)');
+  grad.addColorStop(0.55, 'rgba(255, 140, 30, 0.85)');
+  grad.addColorStop(0.88, 'rgba(255, 65, 10, 0.35)');
+  grad.addColorStop(1.0, 'rgba(200, 20, 0, 0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createRoseWindowTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 256);
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, 256, 256);
+  const cx = 128;
+  const cy = 128;
+  const colors = ['#38bdf8', '#fbbf24', '#f43f5e', '#a855f7', '#60a5fa', '#34d399'];
+  for (let i = 0; i < 12; i++) {
+    const a0 = (i / 12) * Math.PI * 2;
+    const a1 = ((i + 1) / 12) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, 114, a0, a1);
+    ctx.closePath();
+    ctx.fillStyle = colors[i % colors.length];
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#334155';
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+  ctx.fillStyle = '#fef08a';
+  ctx.fill();
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#334155';
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
@@ -467,5 +634,49 @@ export function createSaturnRingTexture(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createSolarPanelTexture(): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 128);
+  ctx.fillStyle = '#0f2d6e';
+  ctx.fillRect(0, 0, 256, 128);
+  for (let y = 0; y < 128; y += 16) {
+    for (let x = 0; x < 256; x += 32) {
+      const sheen = hash2(x, y, 19) > 0.5 ? '#1e4ea8' : '#163c88';
+      ctx.fillStyle = sheen;
+      ctx.fillRect(x + 2, y + 2, 28, 12);
+    }
+  }
+  ctx.strokeStyle = '#93c5fd';
+  ctx.lineWidth = 2;
+  for (let x = 0; x <= 256; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 128);
+    ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+  for (let y = 0; y <= 128; y += 16) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createStripedCanopyTexture(colorA: string, colorB: string, stripes = 12): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(256, 64);
+  const w = 256 / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? colorA : colorB;
+    ctx.fillRect(i * w, 0, w + 1, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
   return tex;
 }

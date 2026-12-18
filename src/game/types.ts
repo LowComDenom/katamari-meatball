@@ -53,6 +53,10 @@ export interface AbsorbableItem {
     max: number;
     speed: number;
     dir: number;
+    laneCenter?: number;
+    laneOffset?: number;
+    isBoat?: boolean;
+    bobPhase?: number;
   };
   /** Animated crowd person walking & panicking when giant meatball approaches */
   person?: {
