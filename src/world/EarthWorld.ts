@@ -121,6 +121,32 @@ export function buildEarthWorld(): EarthWorldResult {
   parkLakeMesh.position.set(4, 0.08, -56);
   group.add(parkLakeMesh);
 
+  // Central Park Loop Drives & Transverse Roads (paved strips for park cars!)
+  const parkRoadMat = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.88 });
+  const parkStripeMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+  const addParkRoad = (x: number, z: number, w: number, l: number, axis: 'x' | 'z') => {
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(w, l), parkRoadMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(x, 0.055, z);
+    road.receiveShadow = true;
+    group.add(road);
+
+    const stripe = new THREE.Mesh(
+      new THREE.PlaneGeometry(axis === 'z' ? 0.28 : w - 4, axis === 'z' ? l - 4 : 0.28),
+      parkStripeMat
+    );
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.set(x, 0.062, z);
+    group.add(stripe);
+  };
+
+  addParkRoad(-46, 0, 7.6, 206, 'z');   // West Park Drive
+  addParkRoad(46, 0, 7.6, 206, 'z');    // East Park Drive
+  addParkRoad(0, -100, 99.6, 7.6, 'x'); // North Park Drive
+  addParkRoad(0, 100, 99.6, 7.6, 'x');  // South Park Drive
+  addParkRoad(0, 18, 110, 6.8, 'x');    // Mid-Park Transverse (72nd St)
+  addParkRoad(0, 68, 110, 6.8, 'x');    // Lower-Park Transverse (65th St)
+
   // Helper to register absorbables
   const addItem = (
     name: string,
@@ -261,40 +287,95 @@ export function buildEarthWorld(): EarthWorldResult {
     return g;
   };
 
-  const makeTaxiOrBus = (isBus: boolean): THREE.Group => {
+  const carBaseGeo = new THREE.BoxGeometry(2.2, 1.0, 4.6);
+  const carCabinGeo = new THREE.BoxGeometry(1.9, 0.88, 2.3);
+  const carWindshieldGeo = new THREE.BoxGeometry(1.96, 0.56, 2.1);
+  const carWheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.34, 8);
+  carWheelGeo.rotateZ(Math.PI / 2);
+  const cabSignGeo = new THREE.BoxGeometry(0.85, 0.32, 0.32);
+
+  const busBodyGeo = new THREE.BoxGeometry(3.2, 3.4, 10.2);
+  const busStripeGeo = new THREE.BoxGeometry(3.28, 0.75, 10.25);
+  const busWinGeo = new THREE.BoxGeometry(3.26, 1.1, 8.8);
+
+  const vanBodyGeo = new THREE.BoxGeometry(2.4, 2.0, 5.4);
+  const vanCabGeo = new THREE.BoxGeometry(2.3, 1.2, 1.6);
+
+  const yellowCabMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.25 });
+  const cabSignMat = new THREE.MeshStandardMaterial({ color: 0xfff8cc, emissive: 0xffcc00, emissiveIntensity: 0.8 });
+  const carGlassMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.6 });
+  const carWheelMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85 });
+  const busBodyMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 });
+  const busStripeMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 });
+
+  const sedanMats = [
+    new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.25 }),
+    new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.35, metalness: 0.25 }),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35, metalness: 0.25 }),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.3 }),
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.35, metalness: 0.25 }),
+  ];
+  const rangerMat = new THREE.MeshStandardMaterial({ color: 0x2f6b3c, roughness: 0.5 });
+  const vanMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+
+  type VehicleKind = 'cab' | 'sedan' | 'ranger' | 'van' | 'bus';
+
+  const makeVehicle = (kind: VehicleKind): THREE.Group => {
     const g = new THREE.Group();
-    if (isBus) {
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(3.2, 3.4, 10.2),
-        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.4 })
-      );
+    if (kind === 'bus') {
+      const body = new THREE.Mesh(busBodyGeo, busBodyMat);
       body.position.y = 2.1;
       body.castShadow = true;
-      const stripe = new THREE.Mesh(
-        new THREE.BoxGeometry(3.28, 0.75, 10.25),
-        new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.4 })
-      );
+      const stripe = new THREE.Mesh(busStripeGeo, busStripeMat);
       stripe.position.y = 1.6;
-      const win = new THREE.Mesh(
-        new THREE.BoxGeometry(3.26, 1.1, 8.8),
-        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.6 })
-      );
+      const win = new THREE.Mesh(busWinGeo, carGlassMat);
       win.position.y = 2.7;
       g.add(body, stripe, win);
+      return g;
+    }
+
+    if (kind === 'van') {
+      const body = new THREE.Mesh(vanBodyGeo, vanMat);
+      body.position.set(0, 1.35, -0.3);
+      body.castShadow = true;
+      const cab = new THREE.Mesh(vanCabGeo, busStripeMat);
+      cab.position.set(0, 1.0, 2.2);
+      const win = new THREE.Mesh(carWindshieldGeo, carGlassMat);
+      win.position.set(0, 1.65, 1.4);
+      g.add(body, cab, win);
     } else {
-      // Classic NYC Yellow Cab!
-      const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.25 });
-      const base = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.1, 4.8), yellow);
-      base.position.y = 0.85;
+      const bodyMat =
+        kind === 'cab'
+          ? yellowCabMat
+          : kind === 'ranger'
+            ? rangerMat
+            : sedanMats[Math.floor(rand() * sedanMats.length)];
+      const base = new THREE.Mesh(carBaseGeo, bodyMat);
+      base.position.y = 0.82;
       base.castShadow = true;
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.95, 2.4), yellow);
-      cabin.position.set(0, 1.75, -0.15);
-      const sign = new THREE.Mesh(
-        new THREE.BoxGeometry(0.9, 0.35, 0.35),
-        new THREE.MeshStandardMaterial({ color: 0xfff8cc, emissive: 0xffcc00, emissiveIntensity: 0.8 })
-      );
-      sign.position.set(0, 2.35, -0.1);
-      g.add(base, cabin, sign);
+      const cabin = new THREE.Mesh(carCabinGeo, bodyMat);
+      cabin.position.set(0, 1.66, -0.15);
+      const glass = new THREE.Mesh(carWindshieldGeo, carGlassMat);
+      glass.position.set(0, 1.62, -0.15);
+      g.add(base, cabin, glass);
+      if (kind === 'cab') {
+        const sign = new THREE.Mesh(cabSignGeo, cabSignMat);
+        sign.position.set(0, 2.24, -0.1);
+        g.add(sign);
+      }
+    }
+
+    const wheelOffsets: Array<[number, number]> = [
+      [-1.08, 1.35],
+      [1.08, 1.35],
+      [-1.08, -1.35],
+      [1.08, -1.35],
+    ];
+    for (const [wx, wz] of wheelOffsets) {
+      const w = new THREE.Mesh(carWheelGeo, carWheelMat);
+      w.position.set(wx, 0.42, wz);
+      g.add(w);
     }
     return g;
   };
@@ -307,6 +388,11 @@ export function buildEarthWorld(): EarthWorldResult {
     const dz = (z + 56) / 35;
     return dx * dx + dz * dz < 1.0;
   };
+  const isOnParkRoad = (x: number, z: number) =>
+    Math.abs(Math.abs(x) - 46) < 4.8 ||
+    Math.abs(Math.abs(z) - 100) < 4.8 ||
+    Math.abs(z - 18) < 4.2 ||
+    Math.abs(z - 68) < 4.2;
 
   // 4-0. TONS OF PEOPLE RIGHT AT THE STARTING POINT & THROUGHOUT CENTRAL PARK + NYC!
   // Faithful to the meme ("Blend all 8 billion people on Earth into one giant meatball...")
@@ -366,9 +452,9 @@ export function buildEarthWorld(): EarthWorldResult {
       zone,
       0.95,
       1.5,
-      0.075
+      0.045
     );
-    const spd = 2.2 + rand() * 3.0;
+    const spd = 2.8 + rand() * 3.8;
     item.person = {
       vx: Math.cos(ang) * spd,
       vz: Math.sin(ang) * spd,
@@ -377,37 +463,105 @@ export function buildEarthWorld(): EarthWorldResult {
     };
   };
 
-  // Dense festive crowds swarming RIGHT AROUND THE STARTING POINT in Central Park! (165 people)
-  for (let i = 0; i < 165; i++) {
+  // Dense festive crowds swarming RIGHT AROUND THE STARTING POINT in Central Park! (240 people)
+  for (let i = 0; i < 240; i++) {
     const ang = rand() * Math.PI * 2;
-    const dist = 6.5 + Math.pow(rand(), 0.72) * 44;
+    const dist = 5.5 + Math.pow(rand(), 0.72) * 48;
     const x = Math.cos(ang) * dist;
     const z = Math.sin(ang) * dist;
     if (Math.abs(x) > parkW / 2 - 4 || Math.abs(z) > parkL / 2 - 4 || isInLake(x, z)) continue;
     spawnPerson(x, z, 'park');
   }
 
-  // More people across the rest of Central Park (75 people)
-  for (let i = 0; i < 75; i++) {
+  // More people jogging & strolling across the rest of Central Park (220 people)
+  for (let i = 0; i < 220; i++) {
     const x = (rand() - 0.5) * (parkW - 10);
     const z = (rand() - 0.5) * (parkL - 12);
     if (isInSpawnClear(x, z) || isInLake(x, z)) continue;
     spawnPerson(x, z, 'park');
   }
 
-  // Pedestrians along NYC Fifth Ave, Central Park West, & Midtown sidewalks (55 people)
-  for (let i = 0; i < 55; i++) {
+  // Pedestrians along NYC Fifth Ave, Central Park West, & Midtown sidewalks (140 people)
+  for (let i = 0; i < 140; i++) {
     const side = i % 2 === 0 ? -60 : 60;
-    const x = i < 40 ? side + (rand() - 0.5) * 14 : (rand() - 0.5) * 200;
-    const z = i < 40 ? (rand() - 0.5) * 260 : 124 + (rand() - 0.5) * 18;
+    const x = i < 100 ? side + (rand() - 0.5) * 14 : (rand() - 0.5) * 240;
+    const z = i < 100 ? (rand() - 0.5) * 280 : 124 + (rand() - 0.5) * 32;
     spawnPerson(x, z, 'nyc', rand() > 0.5 ? 'NYC Commuter' : 'Times Sq Tourist');
   }
+
+  // 4-1. Central Park Loop Drive Cars (running right inside Level 1!)
+  interface RoadLane {
+    axis: 'x' | 'z';
+    fixed: number;
+    min: number;
+    max: number;
+    count: number;
+    zone: 'park' | 'nyc';
+    allowBus: boolean;
+  }
+
+  const spawnVehiclesOnLanes = (lanes: RoadLane[]) => {
+    for (const lane of lanes) {
+      for (let i = 0; i < lane.count; i++) {
+        const dir = i % 2 === 0 ? 1 : -1;
+        const laneOffset = dir * 1.65;
+        let kind: VehicleKind;
+        if (lane.allowBus && i === 0) {
+          kind = 'bus';
+        } else if (i % 5 === 1) {
+          kind = 'van';
+        } else if (lane.zone === 'park' && i % 4 === 2) {
+          kind = 'ranger';
+        } else if (i % 2 === 0) {
+          kind = 'cab';
+        } else {
+          kind = 'sedan';
+        }
+
+        const veh = makeVehicle(kind);
+        const posAlong = lane.min + ((i + 0.5) / lane.count) * (lane.max - lane.min);
+        const x = lane.axis === 'z' ? lane.fixed + laneOffset : posAlong;
+        const z = lane.axis === 'z' ? posAlong : lane.fixed + laneOffset;
+        if (lane.axis === 'x') {
+          veh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+        } else {
+          veh.rotation.y = dir > 0 ? 0 : Math.PI;
+        }
+
+        const spec: Record<VehicleKind, { name: string; r: number; req: number; grow: number; spd: number }> = {
+          cab: { name: 'NYC Yellow Cab', r: 2.3, req: 3.4, grow: 0.16, spd: 19 + rand() * 8 },
+          sedan: { name: 'City Sedan', r: 2.2, req: 3.4, grow: 0.15, spd: 18 + rand() * 9 },
+          ranger: { name: 'Park Ranger SUV', r: 2.5, req: 3.8, grow: 0.18, spd: 16 + rand() * 6 },
+          van: { name: 'NYC Delivery Van', r: 3.0, req: 4.5, grow: 0.24, spd: 14 + rand() * 5 },
+          bus: { name: 'NYC MTA Bus', r: 4.8, req: 7.2, grow: 0.5, spd: 11 + rand() * 3 },
+        };
+        const s = spec[kind];
+        const item = addItem(s.name, veh, x, 0, z, lane.zone, s.r, s.req, s.grow);
+        item.patrol = {
+          axis: lane.axis,
+          min: lane.min,
+          max: lane.max,
+          speed: s.spd,
+          dir,
+        };
+      }
+    }
+  };
+
+  spawnVehiclesOnLanes([
+    { axis: 'z', fixed: -46, min: -96, max: 96, count: 7, zone: 'park', allowBus: false }, // West Park Drive
+    { axis: 'z', fixed: 46, min: -96, max: 96, count: 7, zone: 'park', allowBus: false },  // East Park Drive
+    { axis: 'x', fixed: -100, min: -44, max: 44, count: 4, zone: 'park', allowBus: false }, // North Park Drive
+    { axis: 'x', fixed: 100, min: -44, max: 44, count: 4, zone: 'park', allowBus: false },  // South Park Drive
+    { axis: 'x', fixed: 18, min: -50, max: 50, count: 6, zone: 'park', allowBus: false },   // 72nd St Transverse (near start!)
+    { axis: 'x', fixed: 68, min: -50, max: 50, count: 6, zone: 'park', allowBus: false },   // 65th St Transverse
+  ]);
 
   // 4A. Park Benches, Hot Dog Carts, Lamp Posts (immediately absorbable!)
   for (let i = 0; i < 34; i++) {
     const x = (rand() - 0.5) * (parkW - 14);
     const z = (rand() - 0.5) * (parkL - 16);
-    if (isInSpawnClear(x, z) || isInLake(x, z)) continue;
+    if (isInSpawnClear(x, z) || isInLake(x, z) || isOnParkRoad(x, z)) continue;
     const kind = i % 3;
     if (kind === 0) {
       const m = makeBench();
@@ -438,7 +592,7 @@ export function buildEarthWorld(): EarthWorldResult {
   for (let i = 0; i < 130; i++) {
     const x = (rand() - 0.5) * (parkW - 8);
     const z = (rand() - 0.5) * (parkL - 10);
-    if (isInSpawnClear(x, z) || isInLake(x, z)) continue;
+    if (isInSpawnClear(x, z) || isInLake(x, z) || isOnParkRoad(x, z)) continue;
     // Leave baseball meadow relatively open in south-west like the meme!
     if (x < -8 && x > -34 && z > 22 && z < 56) continue;
 
@@ -543,49 +697,15 @@ export function buildEarthWorld(): EarthWorldResult {
   }
 
   // === 5. POPULATE NEW YORK CITY (PHASE 2) ===
-  // 5A. Patrolling Yellow Cabs & NYC Buses along Fifth Ave, Central Park West, 59th St & Midtown!
-  const cabLanes = [
-    { axis: 'z' as const, fixed: -64, min: -190, max: 190 }, // Central Park West
-    { axis: 'z' as const, fixed: 64, min: -190, max: 190 },  // Fifth Avenue
-    { axis: 'z' as const, fixed: -120, min: -210, max: 210 }, // Amsterdam Ave
-    { axis: 'z' as const, fixed: 120, min: -210, max: 210 },  // Park / Lex Ave
-    { axis: 'x' as const, fixed: 122, min: -165, max: 165 },  // 59th Street (Central Park South)
-    { axis: 'x' as const, fixed: -122, min: -165, max: 165 }, // 110th Street
-  ];
-
-  for (const lane of cabLanes) {
-    for (let i = 0; i < 5; i++) {
-      const isBus = i === 0;
-      const veh = makeTaxiOrBus(isBus);
-      const posAlong = lane.min + ((i + 0.5) / 5) * (lane.max - lane.min);
-      const x = lane.axis === 'z' ? lane.fixed : posAlong;
-      const z = lane.axis === 'z' ? posAlong : lane.fixed;
-      const dir = i % 2 === 0 ? 1 : -1;
-      if (lane.axis === 'x') {
-        veh.rotation.y = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      } else {
-        veh.rotation.y = dir > 0 ? 0 : Math.PI;
-      }
-      const item = addItem(
-        isBus ? 'NYC MTA Bus' : 'NYC Yellow Cab',
-        veh,
-        x,
-        0,
-        z,
-        'nyc',
-        isBus ? 4.8 : 2.6,
-        isBus ? 7.5 : 4.2,
-        isBus ? 0.55 : 0.32
-      );
-      item.patrol = {
-        axis: lane.axis,
-        min: lane.min,
-        max: lane.max,
-        speed: isBus ? 11 : 17 + rand() * 8,
-        dir,
-      };
-    }
-  }
+  // 5A. Patrolling Yellow Cabs, Sedans, Vans & NYC Buses along Fifth Ave, Central Park West, 59th St & Midtown!
+  spawnVehiclesOnLanes([
+    { axis: 'z', fixed: -64, min: -195, max: 195, count: 9, zone: 'nyc', allowBus: true },  // Central Park West
+    { axis: 'z', fixed: 64, min: -195, max: 195, count: 9, zone: 'nyc', allowBus: true },   // Fifth Avenue
+    { axis: 'z', fixed: -120, min: -210, max: 210, count: 7, zone: 'nyc', allowBus: true }, // Amsterdam Ave
+    { axis: 'z', fixed: 120, min: -210, max: 210, count: 7, zone: 'nyc', allowBus: true },  // Park / Lex Ave
+    { axis: 'x', fixed: 122, min: -165, max: 165, count: 8, zone: 'nyc', allowBus: true },  // 59th Street (Central Park South)
+    { axis: 'x', fixed: -122, min: -165, max: 165, count: 6, zone: 'nyc', allowBus: true }, // 110th Street
+  ]);
 
   // 5B. Manhattan City Blocks (Upper West Side, Upper East Side, Harlem, Midtown & Downtown!)
   // Reserve spots for iconic hero landmarks

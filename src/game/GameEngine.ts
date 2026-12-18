@@ -554,7 +554,7 @@ export class GameEngine {
         item.mesh.position.z += p.vz * dt;
         item.mesh.position.y = Math.abs(Math.sin(p.bobPhase)) * 0.28;
 
-        // Keep park crowds inside park bounds & NYC crowds on Manhattan
+        // Keep park crowds inside park bounds & out of Central Park Lake, and NYC crowds on Manhattan
         const limitX = item.zone === 'park' ? 52 : 165;
         const limitZ = item.zone === 'park' ? 104 : 230;
         if (Math.abs(item.mesh.position.x) > limitX) {
@@ -564,6 +564,19 @@ export class GameEngine {
         if (Math.abs(item.mesh.position.z) > limitZ) {
           p.vz *= -1;
           item.mesh.position.z = Math.sign(item.mesh.position.z) * limitZ;
+        }
+        if (item.zone === 'park') {
+          const lx = (item.mesh.position.x - 4) / 27;
+          const lz = (item.mesh.position.z + 56) / 35;
+          const lDistSq = lx * lx + lz * lz;
+          if (lDistSq < 1 && lDistSq > 0.0001) {
+            const inv = 1 / Math.sqrt(lDistSq);
+            item.mesh.position.x = 4 + lx * inv * 27;
+            item.mesh.position.z = -56 + lz * inv * 35;
+            p.vx = lx * inv * p.speed;
+            p.vz = lz * inv * p.speed;
+            item.mesh.rotation.y = Math.atan2(p.vx, p.vz);
+          }
         }
         continue;
       }
