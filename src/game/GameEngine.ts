@@ -228,7 +228,7 @@ export class GameEngine {
     this.hud.showGameplay();
     this.hud.showBanner(
       'PHASE 1: ABSORB CENTRAL PARK!',
-      'Blend the crowds of people, carts, boats & trees into the giant meatball!'
+      'Absorb the crowds, carts, boats & trees into the giant meatball!'
     );
   }
 
