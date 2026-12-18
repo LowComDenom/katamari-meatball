@@ -4,4 +4,4 @@
 
 This is a silly game where you play this:
 
-[Meatball meme](/screenshot/meatball.png)
+![Meatball meme](/screenshot/meatball.png)
