@@ -14,7 +14,7 @@ const NOTE_HZ: Record<string, number> = {
   C6: 1046.5,
 };
 
-type MusicMode = 'earth' | 'space' | 'none';
+type MusicMode = 'earth' | 'space' | 'galaxy' | 'none';
 
 export class SoundEngine {
   private ctx: AudioContext | null = null;
@@ -97,7 +97,7 @@ export class SoundEngine {
 
   private schedulerTick(): void {
     if (!this.ctx || !this.bgmGain || this.ctx.state !== 'running') return;
-    const stepDur = this.bgmMode === 'earth' ? 60 / 128 / 4 : 60 / 114 / 4; // 16th-note resolution!
+    const stepDur = this.bgmMode === 'earth' ? 60 / 128 / 4 : this.bgmMode === 'galaxy' ? 60 / 124 / 4 : 60 / 114 / 4;
     const lookahead = 0.12;
 
     if (this.nextNoteTime < this.ctx.currentTime - 0.05) {
@@ -110,6 +110,8 @@ export class SoundEngine {
           this.scheduleEarthStep(this.bgmStep, this.nextNoteTime, stepDur);
         } else if (this.bgmMode === 'space') {
           this.scheduleSpaceStep(this.bgmStep, this.nextNoteTime, stepDur);
+        } else if (this.bgmMode === 'galaxy') {
+          this.scheduleGalaxyStep(this.bgmStep, this.nextNoteTime, stepDur);
         }
       }
       this.nextNoteTime += stepDur;
@@ -268,6 +270,55 @@ export class SoundEngine {
     const lead = spaceLead[bar * 16 + s];
     if (lead) {
       this.playBgmTone(NOTE_HZ[lead], 'sine', stepDur * 4.0, 0.075, t);
+    }
+  }
+
+  /**
+   * 4-bar (64-step) grand euphoric galactic climax track in D minor / F major:
+   * Bars: Dm -> Bb -> F -> C
+   */
+  private scheduleGalaxyStep(totalStep: number, t: number, stepDur: number): void {
+    const bar = Math.floor(totalStep / 16) % 4;
+    const s = totalStep % 16;
+
+    if (s % 4 === 0 || (s === 14 && bar === 3)) {
+      this.playKick(t, 0.36);
+    }
+    if (s === 4 || s === 12) {
+      this.playSnare(t, 0.19);
+    }
+    this.playHat(t, s % 2 === 1 ? 0.09 : 0.045, s % 2 === 1 ? 0.06 : 0.032);
+
+    const bassRoots = ['D2', 'A2', 'F2', 'C2'];
+    const rootF = NOTE_HZ[bassRoots[bar]];
+    if (s % 2 === 0) {
+      this.playBass(s % 4 === 2 ? rootF * 2 : rootF, t, stepDur * 1.85, 0.21);
+    }
+
+    const chords: string[][] = [
+      ['D4', 'F4', 'A4', 'C5'],
+      ['A3', 'D4', 'F4', 'A4'],
+      ['F4', 'A4', 'C5', 'E5'],
+      ['C4', 'E4', 'G4', 'B4'],
+    ];
+    if (s === 0 || s === 8) {
+      for (const n of chords[bar]) {
+        this.playBgmTone(NOTE_HZ[n], 'sawtooth', stepDur * 7.2, 0.025, t, 1250);
+      }
+    }
+
+    const arpNote = chords[bar][s % 4];
+    this.playBgmTone(NOTE_HZ[arpNote] * (s >= 8 ? 2 : 1), 'triangle', stepDur * 1.4, 0.045, t, 3400);
+
+    const leadSeq: Array<string | null> = [
+      'A5', null, 'F5', null, 'D5', null, 'A5', null, 'G5', null, 'F5', null, 'E5', null, 'D5', null,
+      'F5', null, 'A5', null, 'C6', null, 'A5', null, 'G5', null, null, null, 'F5', null, null, null,
+      'C6', null, 'A5', null, 'F5', null, 'C6', null, 'B5', null, 'A5', null, 'G5', null, 'F5', null,
+      'G5', null, 'A5', null, 'B5', null, 'C6', null, 'B5', null, 'G5', null, 'E5', null, null, null,
+    ];
+    const lead = leadSeq[bar * 16 + s];
+    if (lead) {
+      this.playBgmTone(NOTE_HZ[lead], 'triangle', stepDur * 2.5, 0.082, t, 3000);
     }
   }
 
@@ -560,6 +611,51 @@ export class SoundEngine {
     const fanfare = [261.63, 329.63, 392.0, 523.25, 659.25, 783.99, 1046.5];
     fanfare.forEach((f, idx) => {
       this.playSfxTone(f, 'triangle', 0.65, 0.16, now + 0.65 + idx * 0.085);
+    });
+  }
+
+  public playBlackHoleCollapse(): void {
+    if (this.muted || !this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+
+    // Eerie gravitational implosion drone sweeping downward into singularity
+    const drone = this.ctx.createOscillator();
+    const dGain = this.ctx.createGain();
+    drone.type = 'sawtooth';
+    drone.frequency.setValueAtTime(220, now);
+    drone.frequency.exponentialRampToValueAtTime(34, now + 1.85);
+    const dFilter = this.ctx.createBiquadFilter();
+    dFilter.type = 'lowpass';
+    dFilter.frequency.setValueAtTime(1400, now);
+    dFilter.frequency.exponentialRampToValueAtTime(140, now + 1.85);
+    dGain.gain.setValueAtTime(0.02, now);
+    dGain.gain.linearRampToValueAtTime(0.32, now + 1.55);
+    dGain.gain.exponentialRampToValueAtTime(0.001, now + 1.95);
+    drone.connect(dFilter);
+    dFilter.connect(dGain);
+    dGain.connect(this.sfxGain);
+    drone.start(now);
+    drone.stop(now + 2.0);
+
+    // Delayed event horizon snap & colossal relativistic bass drop
+    const snap = now + 2.15;
+    const sub = this.ctx.createOscillator();
+    const sGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(135, snap);
+    sub.frequency.exponentialRampToValueAtTime(20, snap + 3.0);
+    sGain.gain.setValueAtTime(0.001, now);
+    sGain.gain.setValueAtTime(0.58, snap);
+    sGain.gain.exponentialRampToValueAtTime(0.001, snap + 3.2);
+    sub.connect(sGain);
+    sGain.connect(this.sfxGain);
+    sub.start(snap);
+    sub.stop(snap + 3.3);
+
+    // Ethereal cosmic chord bloom
+    const chord = [130.81, 196.0, 261.63, 311.13, 392.0, 523.25, 622.25];
+    chord.forEach((f, idx) => {
+      this.playSfxTone(f, 'triangle', 2.4, 0.085, snap + 0.15 + idx * 0.08, 1800);
     });
   }
 

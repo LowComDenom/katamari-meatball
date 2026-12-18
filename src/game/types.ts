@@ -9,10 +9,22 @@ export enum GamePhase {
   SOLAR_SYSTEM = 'SOLAR_SYSTEM',
   SUN_CHARGE = 'SUN_CHARGE',
   SUN_EXPLOSION = 'SUN_EXPLOSION',
+  GALAXY = 'GALAXY',
+  BLACK_HOLE_COLLAPSE = 'BLACK_HOLE_COLLAPSE',
   VICTORY = 'VICTORY',
 }
 
-export type AbsorbZone = 'park' | 'nyc' | 'space_meteor' | 'space_moon' | 'space_planet' | 'sun';
+export type AbsorbZone =
+  | 'park'
+  | 'nyc'
+  | 'space_meteor'
+  | 'space_moon'
+  | 'space_planet'
+  | 'sun'
+  | 'galaxy_star'
+  | 'galaxy_nebula'
+  | 'galaxy_cluster'
+  | 'galaxy_major';
 
 export interface PlanetStatus {
   name: string;
@@ -37,6 +49,8 @@ export interface AbsorbableItem {
   epic?: boolean;
   /** Whether this is one of the 8 major planets required to unlock the Sun */
   majorPlanet?: boolean;
+  /** Whether this is one of the 6 major galactic wonders required to trigger Black Hole collapse */
+  majorGalaxy?: boolean;
   /** Optional dynamic update (e.g. moving cars, boats, orbiting planets/asteroids) */
   orbit?: {
     center: THREE.Vector3;
@@ -104,4 +118,5 @@ export interface HudState {
   blastOffReady: boolean;
   showRadar: boolean;
   planetStatuses?: PlanetStatus[];
+  trackerTitle?: string;
 }

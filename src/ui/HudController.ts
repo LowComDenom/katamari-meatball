@@ -27,6 +27,7 @@ export class HudController {
 
   private readonly actionPrompt = document.getElementById('action-prompt')!;
   private readonly planetTracker = document.getElementById('planet-tracker')!;
+  private readonly planetTrackerTitle = document.getElementById('planet-tracker-title')!;
   private readonly planetChips = document.getElementById('planet-chips')!;
   private readonly spaceRadarWrap = document.getElementById('space-radar-wrap')!;
   private readonly radarCanvas = document.getElementById('radar-canvas') as HTMLCanvasElement;
@@ -41,6 +42,8 @@ export class HudController {
   private readonly btnBlastOff = document.getElementById('btn-blastoff')!;
   private readonly btnAudio = document.getElementById('btn-audio')!;
   private readonly btnRestartMini = document.getElementById('btn-restart-mini')!;
+  private readonly btnLevelMenu = document.getElementById('btn-level-menu')!;
+  private readonly levelMenu = document.getElementById('level-menu')!;
 
   private readonly vFinalSize = document.getElementById('v-final-size')!;
   private readonly vTotalAbsorbed = document.getElementById('v-total-absorbed')!;
@@ -56,12 +59,36 @@ export class HudController {
     onStart: () => void;
     onRestart: () => void;
     onBlastOff: () => void;
+    onJumpLevel: (target: 'park' | 'nyc' | 'blastoff_ready' | 'space' | 'sun_charge' | 'galaxy' | 'black_hole') => void;
     onToggleAudio: () => boolean;
   }) {
     this.btnStart.addEventListener('click', callbacks.onStart);
     this.btnPlayAgain.addEventListener('click', callbacks.onRestart);
     this.btnRestartMini.addEventListener('click', callbacks.onRestart);
     this.btnBlastOff.addEventListener('click', callbacks.onBlastOff);
+    this.btnLevelMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.levelMenu.classList.toggle('hidden');
+    });
+    window.addEventListener('click', (e) => {
+      if (!this.levelMenu.classList.contains('hidden') && !this.levelMenu.contains(e.target as Node) && e.target !== this.btnLevelMenu) {
+        this.levelMenu.classList.add('hidden');
+      }
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-jump]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.jump as
+          | 'park'
+          | 'nyc'
+          | 'blastoff_ready'
+          | 'space'
+          | 'sun_charge'
+          | 'galaxy'
+          | 'black_hole';
+        this.levelMenu.classList.add('hidden');
+        callbacks.onJumpLevel(target);
+      });
+    });
     this.btnAudio.addEventListener('click', () => {
       const muted = callbacks.onToggleAudio();
       this.btnAudio.textContent = muted ? '🔇' : '🔊';
@@ -75,6 +102,7 @@ export class HudController {
     this.actionPrompt.classList.add('hidden');
     this.planetTracker.classList.add('hidden');
     this.targetMarker.classList.add('hidden');
+    this.levelMenu.classList.add('hidden');
     this.setHeatIntensity(0);
     this.setFlash(0);
   }
@@ -103,7 +131,7 @@ export class HudController {
     this.vMaxCombo.textContent = `x${Math.max(1, stats.maxCombo)}`;
 
     const uniqueEpics = Array.from(new Set(stats.epicItems)).slice(0, 12);
-    uniqueEpics.push('★ THE SUN (BLOWN UP!)');
+    uniqueEpics.push('★ ENTIRE GALAXY (BLACK HOLE!)');
     this.victoryHighlights.innerHTML = uniqueEpics
       .map((name) => `<span class="highlight-chip">${name}</span>`)
       .join('');
@@ -122,9 +150,13 @@ export class HudController {
     this.progressRingFill.style.stroke =
       state.phase === GamePhase.SUN_CHARGE
         ? '#ff4500'
-        : state.phase === GamePhase.SOLAR_SYSTEM
-          ? '#38bdf8'
-          : '#ffcc33';
+        : state.phase === GamePhase.GALAXY
+          ? '#c084fc'
+          : state.phase === GamePhase.BLACK_HOLE_COLLAPSE
+            ? '#f59e0b'
+            : state.phase === GamePhase.SOLAR_SYSTEM
+              ? '#38bdf8'
+              : '#ffcc33';
 
     this.phaseBadge.textContent = state.phaseBadge;
     this.phaseTitle.textContent = state.phaseTitle;
@@ -144,13 +176,20 @@ export class HudController {
     if (state.showRadar) {
       this.spaceRadarWrap.classList.remove('hidden');
       this.radarLabel.textContent =
-        state.phase === GamePhase.SUN_CHARGE ? 'TARGET: THE SUN' : 'SOLAR RADAR';
+        state.phase === GamePhase.SUN_CHARGE
+          ? 'TARGET: THE SUN'
+          : state.phase === GamePhase.GALAXY
+            ? 'GALAXY RADAR'
+            : 'SOLAR RADAR';
     } else {
       this.spaceRadarWrap.classList.add('hidden');
     }
 
     if (state.planetStatuses && state.planetStatuses.length > 0 && state.showRadar) {
       this.planetTracker.classList.remove('hidden');
+      if (state.trackerTitle) {
+        this.planetTrackerTitle.textContent = state.trackerTitle;
+      }
       const hash = state.planetStatuses
         .map((p) => `${p.shortName}:${p.absorbed ? 2 : p.ready ? 1 : 0}`)
         .join('|');
@@ -261,25 +300,26 @@ export class HudController {
     playerYaw: number,
     playerRadius: number,
     spaceItems: AbsorbableItem[],
-    sunUnlocked: boolean
+    sunUnlocked: boolean,
+    mode: 'solar' | 'galaxy' = 'solar'
   ): void {
     const ctx = this.radarCtx;
     const size = this.radarCanvas.width;
     const cx = size / 2;
     const cy = size / 2;
-    const maxWorldR = 540;
+    const maxWorldR = mode === 'galaxy' ? 620 : 540;
     const scale = (size * 0.44) / maxWorldR;
 
     ctx.clearRect(0, 0, size, size);
 
     // Dark cosmic disc
-    ctx.fillStyle = 'rgba(4, 10, 24, 0.92)';
+    ctx.fillStyle = mode === 'galaxy' ? 'rgba(14, 6, 26, 0.92)' : 'rgba(4, 10, 24, 0.92)';
     ctx.beginPath();
     ctx.arc(cx, cy, size * 0.48, 0, Math.PI * 2);
     ctx.fill();
 
     // Radar rings
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.18)';
+    ctx.strokeStyle = mode === 'galaxy' ? 'rgba(192, 132, 252, 0.24)' : 'rgba(56, 189, 248, 0.18)';
     ctx.lineWidth = 1;
     for (const frac of [0.33, 0.66, 0.95]) {
       ctx.beginPath();
@@ -287,17 +327,29 @@ export class HudController {
       ctx.stroke();
     }
 
-    // Sun at center
-    ctx.fillStyle = sunUnlocked ? '#ff4500' : '#ffcc33';
-    ctx.beginPath();
-    ctx.arc(cx, cy, sunUnlocked ? 8 : 6, 0, Math.PI * 2);
-    ctx.fill();
-    if (sunUnlocked) {
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2;
+    // Sun or Galactic Core at center
+    if (mode === 'galaxy') {
+      ctx.fillStyle = '#fef08a';
       ctx.beginPath();
-      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(244, 114, 182, 0.7)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 9.5, 0, Math.PI * 2);
       ctx.stroke();
+    } else {
+      ctx.fillStyle = sunUnlocked ? '#ff4500' : '#ffcc33';
+      ctx.beginPath();
+      ctx.arc(cx, cy, sunUnlocked ? 8 : 6, 0, Math.PI * 2);
+      ctx.fill();
+      if (sunUnlocked) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     // Items on radar
@@ -307,13 +359,19 @@ export class HudController {
       const ry = cy + item.mesh.position.z * scale;
       const canAbsorb = playerRadius >= item.requiredRadius;
 
-      if (item.zone === 'space_meteor') {
-        ctx.fillStyle = canAbsorb ? 'rgba(148, 226, 255, 0.55)' : 'rgba(148, 163, 184, 0.25)';
+      if (item.zone === 'space_meteor' || item.zone === 'galaxy_star') {
+        ctx.fillStyle = canAbsorb ? 'rgba(196, 232, 255, 0.62)' : 'rgba(148, 163, 184, 0.25)';
         ctx.fillRect(rx - 1, ry - 1, 2, 2);
       } else {
         ctx.fillStyle = canAbsorb ? '#4ade80' : '#f87171';
         ctx.beginPath();
-        ctx.arc(rx, ry, item.zone === 'space_planet' ? 3.8 : 2.6, 0, Math.PI * 2);
+        ctx.arc(
+          rx,
+          ry,
+          item.zone === 'space_planet' || item.zone === 'galaxy_major' ? 3.8 : 2.6,
+          0,
+          Math.PI * 2
+        );
         ctx.fill();
       }
     }

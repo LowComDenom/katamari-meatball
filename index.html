@@ -29,16 +29,20 @@
             <span class="title-top">KATAMARI</span>
             <span class="title-bottom">MEATBALL</span>
           </h1>
-          <div class="phase-preview">
-            <span class="phase-pill">1. Central Park</span>
+          <div class="phase-preview" id="title-level-select">
+            <button type="button" class="phase-pill phase-btn" data-jump="park">1. Central Park</button>
             <span class="phase-arrow">→</span>
-            <span class="phase-pill">2. New York</span>
+            <button type="button" class="phase-pill phase-btn" data-jump="nyc">2. New York</button>
             <span class="phase-arrow">→</span>
-            <span class="phase-pill">3. Blast Off</span>
+            <button type="button" class="phase-pill phase-btn" data-jump="blastoff_ready">3. Blast Off</button>
             <span class="phase-arrow">→</span>
-            <span class="phase-pill">4. All 8 Planets</span>
+            <button type="button" class="phase-pill phase-btn" data-jump="space">4. All 8 Planets</button>
             <span class="phase-arrow">→</span>
-            <span class="phase-pill">5. Blow Up Sun</span>
+            <button type="button" class="phase-pill phase-btn" data-jump="sun_charge">5. Blow Up Sun</button>
+            <span class="phase-arrow">→</span>
+            <button type="button" class="phase-pill phase-btn" data-jump="galaxy">6. Galaxy</button>
+            <span class="phase-arrow">→</span>
+            <button type="button" class="phase-pill phase-btn" data-jump="black_hole">✦ Black Hole</button>
           </div>
           <button id="btn-start" class="btn-primary">ROLL OUT</button>
           <div class="controls-preview">
@@ -79,19 +83,32 @@
           </div>
         </div>
 
-        <!-- Top-Right: Audio & Timer & Combo -->
+        <!-- Top-Right: Audio & Level Selector & Timer -->
         <div class="hud-top-right">
           <div class="stat-pill">
             <span class="stat-label">TIME</span>
             <span id="hud-timer" class="stat-val">00:00</span>
           </div>
+          <div class="level-menu-wrap">
+            <button id="btn-level-menu" class="icon-btn level-btn" title="Select Level">LVL</button>
+            <div id="level-menu" class="level-menu hidden">
+              <div class="level-menu-title">JUMP TO LEVEL</div>
+              <button type="button" class="level-opt" data-jump="park">1 · Central Park</button>
+              <button type="button" class="level-opt" data-jump="nyc">2 · New York City</button>
+              <button type="button" class="level-opt" data-jump="blastoff_ready">3 · Blast Off Ready</button>
+              <button type="button" class="level-opt" data-jump="space">4 · Solar System</button>
+              <button type="button" class="level-opt" data-jump="sun_charge">5 · Blow Up Sun</button>
+              <button type="button" class="level-opt" data-jump="galaxy">6 · Whole Galaxy</button>
+              <button type="button" class="level-opt accent" data-jump="black_hole">✦ Black Hole Collapse</button>
+            </div>
+          </div>
           <button id="btn-audio" class="icon-btn" title="Toggle Sound">🔊</button>
           <button id="btn-restart-mini" class="icon-btn" title="Restart Game">↺</button>
         </div>
 
-        <!-- Top-Center: 8 Major Planets Checklist (Space Phase) -->
+        <!-- Top-Center: 8 Major Planets / 6 Galactic Wonders Checklist -->
         <div id="planet-tracker" class="planet-tracker hidden">
-          <div class="planet-tracker-title">ABSORB ALL 8 MAJOR PLANETS TO UNLOCK THE SUN</div>
+          <div id="planet-tracker-title" class="planet-tracker-title">ABSORB ALL 8 MAJOR PLANETS TO UNLOCK THE SUN</div>
           <div id="planet-chips" class="planet-chips"></div>
         </div>
 
@@ -137,15 +154,15 @@
       <!-- Victory Screen -->
       <div id="victory-screen" class="overlay-screen hidden">
         <div class="victory-card">
-          <div class="victory-eyebrow">★ SUPERNOVA COMPLETE ★</div>
-          <h1 class="victory-title">THE SUN IS MEATBALL DUST!</h1>
+          <div class="victory-eyebrow">★ SINGULARITY COMPLETE ★</div>
+          <h1 class="victory-title">THE MEATBALL COLLAPSED INTO A BLACK HOLE!</h1>
           <p class="victory-sub">
-            From 8 billion people neatly packed in Central Park to devouring New York City, all 8 major planets, and blowing up the Sun!
+            From 8 billion people in Central Park to devouring New York City, all 8 major planets, blowing up the Sun, and swallowing the entire Milky Way into one delicious supermassive black hole!
           </p>
           <div class="victory-stats">
             <div class="v-stat">
-              <div id="v-final-size" class="v-stat-num">240,000 km</div>
-              <div class="v-stat-label">FINAL DIAMETER</div>
+              <div id="v-final-size" class="v-stat-num">105k ly</div>
+              <div class="v-stat-label">PEAK DIAMETER</div>
             </div>
             <div class="v-stat">
               <div id="v-total-absorbed" class="v-stat-num">0</div>

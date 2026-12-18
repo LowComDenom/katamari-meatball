@@ -72,7 +72,9 @@ export function buildSpaceWorld(): SpaceWorldResult {
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
   starGeo.setAttribute('color', new THREE.BufferAttribute(starColors, 3));
   const starMat = new THREE.PointsMaterial({
-    size: 5.5,
+    size: 7.2,
+    map: createGlowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.6)', 'rgba(255,255,255,0)'),
+    alphaTest: 0.01,
     vertexColors: true,
     transparent: true,
     opacity: 0.92,

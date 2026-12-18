@@ -352,3 +352,119 @@ export function createSpaceSkyDome(): SpaceSkyDome {
     },
   };
 }
+
+/**
+ * Stylized extragalactic deep-cosmos sky dome for Level 6 (Galaxy).
+ * Features rich sapphire/plum/obsidian cosmic void, sweeping distant nebula curtains,
+ * tiny glowing background galaxies, and crisp round twinkling stars.
+ */
+export function createGalaxySkyDome(): SpaceSkyDome {
+  const geo = new THREE.SphereGeometry(3200, 36, 24);
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      uTime: { value: 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec3 vDir;
+      void main() {
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec3 vDir;
+
+      float hash31(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float noise3(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(
+            mix(hash31(i + vec3(0,0,0)), hash31(i + vec3(1,0,0)), f.x),
+            mix(hash31(i + vec3(0,1,0)), hash31(i + vec3(1,1,0)), f.x),
+            f.y
+          ),
+          mix(
+            mix(hash31(i + vec3(0,0,1)), hash31(i + vec3(1,0,1)), f.x),
+            mix(hash31(i + vec3(0,1,1)), hash31(i + vec3(1,1,1)), f.x),
+            f.y
+          ),
+          f.z
+        );
+      }
+
+      float fbm3(vec3 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise3(p);
+          p *= 2.06;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec3 d = normalize(vDir);
+
+        // Deep regal extragalactic indigo/plum base
+        vec3 col = mix(vec3(0.025, 0.015, 0.055), vec3(0.008, 0.01, 0.032), abs(d.y));
+
+        // Sweeping distant magenta / sapphire / amber nebula curtains
+        float n1 = fbm3(d * 3.1 + vec3(0.5, 1.2, 2.8));
+        float n2 = fbm3(d * 6.4 - vec3(1.6, 0.7, 1.1));
+        col += vec3(0.32, 0.07, 0.36) * smoothstep(0.46, 0.85, n1) * 0.32;
+        col += vec3(0.05, 0.24, 0.45) * smoothstep(0.50, 0.88, n2) * 0.28;
+        col += vec3(0.42, 0.18, 0.08) * smoothstep(0.62, 0.92, n1 * n2 * 1.8) * 0.25;
+
+        // Soft glowing distant mini-galaxies scattered across the extragalactic void
+        vec3 gg = d * 18.0;
+        vec3 gc = floor(gg);
+        vec3 gf = fract(gg) - 0.5;
+        float gr = hash31(gc + vec3(7.1, 3.3, 1.9));
+        if (gr > 0.92) {
+          float gDist = length(gf * vec3(1.0, 2.2, 1.0));
+          float gGlow = exp(-gDist * gDist * 28.0);
+          vec3 gCol = mix(vec3(1.0, 0.85, 0.62), vec3(0.62, 0.82, 1.0), fract(gr * 41.0));
+          col += gCol * gGlow * 0.42;
+        }
+
+        // Crisp round twinkling background stars
+        vec3 sg = d * 210.0;
+        vec3 cell = floor(sg);
+        vec3 sf = fract(sg) - 0.5;
+        float sr = hash31(cell);
+        if (sr > 0.989) {
+          float core = smoothstep(0.30, 0.04, length(sf));
+          float tw = 0.68 + 0.32 * sin(uTime * 2.6 + sr * 180.0);
+          vec3 sCol = mix(vec3(0.84, 0.90, 1.0), vec3(1.0, 0.84, 0.68), fract(sr * 53.0));
+          col += sCol * core * tw * 0.9;
+        }
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.renderOrder = -10;
+  mesh.frustumCulled = false;
+
+  return {
+    mesh,
+    material,
+    update: (elapsed: number) => {
+      material.uniforms.uTime.value = elapsed;
+    },
+  };
+}

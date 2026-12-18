@@ -1289,7 +1289,7 @@ export function buildEarthWorld(): EarthWorldResult {
   };
 
   // Dense starting crowds right in Central Park (Level 1!)
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 480; i++) {
     const ang = rand() * Math.PI * 2;
     const dist = 5.5 + Math.pow(rand(), 0.72) * 48;
     const x = Math.cos(ang) * dist;
@@ -1297,7 +1297,7 @@ export function buildEarthWorld(): EarthWorldResult {
     if (Math.abs(x) > parkW / 2 - 4 || Math.abs(z) > parkL / 2 - 4 || isInLake(x, z) || isOnParkRoad(x, z) || isInParkLandmark(x, z)) continue;
     spawnPerson(x, z, 'park');
   }
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < 440; i++) {
     const x = (rand() - 0.5) * (parkW - 10);
     const z = (rand() - 0.5) * (parkL - 12);
     if (isInSpawnClear(x, z) || isInLake(x, z) || isOnParkRoad(x, z) || isInParkLandmark(x, z)) continue;

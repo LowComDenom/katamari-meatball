@@ -198,6 +198,19 @@ body,
   color: #ffe8c2;
 }
 
+.phase-btn {
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.phase-btn:hover {
+  background: rgba(255, 196, 107, 0.24);
+  border-color: var(--gold);
+  color: #fff;
+  transform: translateY(-1px);
+}
+
 .phase-arrow {
   color: var(--gold);
   font-weight: 700;
@@ -441,6 +454,77 @@ body,
 .icon-btn:hover {
   transform: scale(1.06);
   background: rgba(200, 62, 43, 0.55);
+}
+
+.level-menu-wrap {
+  position: relative;
+}
+
+.level-btn {
+  width: auto;
+  padding: 0 11px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+
+.level-menu {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  width: 190px;
+  background: rgba(16, 12, 18, 0.94);
+  border: 1.5px solid rgba(255, 204, 51, 0.42);
+  border-radius: 14px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+  z-index: 60;
+}
+
+.level-menu-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(255, 232, 194, 0.68);
+  padding: 2px 6px 4px;
+  text-align: center;
+}
+
+.level-opt {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  color: var(--cream);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+}
+
+.level-opt:hover {
+  background: rgba(255, 204, 51, 0.2);
+  border-color: var(--gold);
+  transform: translateX(-2px);
+}
+
+.level-opt.accent {
+  color: #f5d0fe;
+  border-color: rgba(192, 132, 252, 0.45);
+  background: rgba(147, 51, 234, 0.18);
+}
+
+.level-opt.accent:hover {
+  background: rgba(192, 132, 252, 0.34);
+  border-color: #e879f9;
 }
 
 /* 8 Major Planets Tracker (Space Mode) */

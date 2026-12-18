@@ -130,6 +130,7 @@ export class Meatball {
     this.velocity.set(0, 0, 0);
     this.root.position.set(0, startRadius, 0);
     this.rollPivot.quaternion.identity();
+    this.rollPivot.scale.setScalar(1);
     this.squashAmt = 0;
     this.squashVel = 0;
     this.flameGroup.visible = false;
