@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Katamari Meatball — From Central Park to the Sun</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Space+Grotesk:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Fullscreen Flash / Heat Vignette Overlay -->
+      <div id="fx-overlay"></div>
+      <div id="heat-overlay"></div>
+
+      <!-- Title Screen -->
+      <div id="title-screen" class="overlay-screen">
+        <div class="title-card">
+          <div class="meme-caption-box">
+            “Blend all 8 billion people on Earth into one giant meatball, and it would be less than a kilometer wide, only slightly wider than New York’s Central Park.”
+          </div>
+          <h1 class="game-title">
+            <span class="title-top">KATAMARI</span>
+            <span class="title-bottom">MEATBALL</span>
+          </h1>
+          <div class="phase-preview">
+            <span class="phase-pill">1. Central Park</span>
+            <span class="phase-arrow">→</span>
+            <span class="phase-pill">2. New York</span>
+            <span class="phase-arrow">→</span>
+            <span class="phase-pill">3. Blast Off</span>
+            <span class="phase-arrow">→</span>
+            <span class="phase-pill">4. All 8 Planets</span>
+            <span class="phase-arrow">→</span>
+            <span class="phase-pill">5. Blow Up Sun</span>
+          </div>
+          <button id="btn-start" class="btn-primary">ROLL OUT</button>
+          <div class="controls-preview">
+            <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows: Roll & Steer</span>
+            <span><kbd>Space</kbd>: Dash / Boost</span>
+            <span><kbd>Mouse Drag</kbd> or <kbd>Q</kbd><kbd>E</kbd>: Camera / Altitude</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gameplay HUD -->
+      <div id="hud" class="hidden">
+        <!-- Top-Left: Size & Phase Meter -->
+        <div class="hud-top-left">
+          <div class="size-card">
+            <div class="size-ring-wrap">
+              <svg class="size-ring" viewBox="0 0 100 100">
+                <circle class="ring-bg" cx="50" cy="50" r="42" />
+                <circle id="progress-ring-fill" class="ring-fill" cx="50" cy="50" r="42" />
+              </svg>
+              <div class="size-ring-center">
+                <div id="size-value" class="size-value">18m</div>
+                <div class="size-label">DIAMETER</div>
+              </div>
+            </div>
+            <div class="phase-info">
+              <div id="phase-badge" class="phase-badge">PHASE 1 / 5</div>
+              <div id="phase-title" class="phase-title">ABSORB CENTRAL PARK</div>
+              <div id="phase-objective" class="phase-objective">Roll over park trees, carts & landmarks</div>
+              <div class="progress-bar-track">
+                <div id="progress-bar-fill" class="progress-bar-fill"></div>
+              </div>
+              <div class="progress-meta">
+                <span id="progress-text">0%</span>
+                <span id="absorbed-count">0 absorbed</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Right: Audio & Timer & Combo -->
+        <div class="hud-top-right">
+          <div class="stat-pill">
+            <span class="stat-label">TIME</span>
+            <span id="hud-timer" class="stat-val">00:00</span>
+          </div>
+          <button id="btn-audio" class="icon-btn" title="Toggle Sound">🔊</button>
+          <button id="btn-restart-mini" class="icon-btn" title="Restart Game">↺</button>
+        </div>
+
+        <!-- Top-Center: 8 Major Planets Checklist (Space Phase) -->
+        <div id="planet-tracker" class="planet-tracker hidden">
+          <div class="planet-tracker-title">ABSORB ALL 8 MAJOR PLANETS TO UNLOCK THE SUN</div>
+          <div id="planet-chips" class="planet-chips"></div>
+        </div>
+
+        <!-- Center Top: Milestone Banner / Action Prompt -->
+        <div id="banner-container" class="banner-container hidden">
+          <div id="banner-title" class="banner-title"></div>
+          <div id="banner-sub" class="banner-sub"></div>
+        </div>
+
+        <!-- Interactive Launch Button / Prompt for Blast Off -->
+        <div id="action-prompt" class="action-prompt hidden">
+          <button id="btn-blastoff" class="btn-blastoff">
+            🚀 PRESS SPACE TO BLAST OFF INTO SPACE!
+          </button>
+        </div>
+
+        <!-- Absorption Feed & Combo (Bottom-Left) -->
+        <div class="hud-bottom-left">
+          <div id="combo-badge" class="combo-badge hidden">x5 COMBO!</div>
+          <div id="absorb-feed" class="absorb-feed"></div>
+        </div>
+
+        <!-- Space Radar / Objective Pointer (Bottom-Right) -->
+        <div id="space-radar-wrap" class="hud-bottom-right hidden">
+          <div class="radar-card">
+            <canvas id="radar-canvas" width="150" height="150"></canvas>
+            <div id="radar-label" class="radar-label">SOLAR RADAR</div>
+          </div>
+        </div>
+
+        <!-- Bottom-Center Controls Hint -->
+        <div id="controls-hint" class="controls-hint">
+          <span id="controls-hint-text">WASD / Arrows: Roll • SPACE: Dash • Q/E or Drag: Orbit Camera</span>
+        </div>
+
+        <!-- 3D Screen-space Target Indicator -->
+        <div id="target-marker" class="target-marker hidden">
+          <div class="target-diamond"></div>
+          <div id="target-marker-label" class="target-marker-label">SUN</div>
+        </div>
+      </div>
+
+      <!-- Victory Screen -->
+      <div id="victory-screen" class="overlay-screen hidden">
+        <div class="victory-card">
+          <div class="victory-eyebrow">★ SUPERNOVA COMPLETE ★</div>
+          <h1 class="victory-title">THE SUN IS MEATBALL DUST!</h1>
+          <p class="victory-sub">
+            “Blend all 8 billion people on Earth into one giant meatball...” — and then devour Central Park, New York City, all 8 major planets, and blow up the Sun!
+          </p>
+          <div class="victory-stats">
+            <div class="v-stat">
+              <div id="v-final-size" class="v-stat-num">240,000 km</div>
+              <div class="v-stat-label">FINAL DIAMETER</div>
+            </div>
+            <div class="v-stat">
+              <div id="v-total-absorbed" class="v-stat-num">0</div>
+              <div class="v-stat-label">OBJECTS ABSORBED</div>
+            </div>
+            <div class="v-stat">
+              <div id="v-time" class="v-stat-num">00:00</div>
+              <div class="v-stat-label">TOTAL TIME</div>
+            </div>
+            <div class="v-stat">
+              <div id="v-max-combo" class="v-stat-num">x1</div>
+              <div class="v-stat-label">MAX COMBO</div>
+            </div>
+          </div>
+          <div class="victory-highlights" id="victory-highlights"></div>
+          <button id="btn-play-again" class="btn-primary">ROLL AGAIN</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
